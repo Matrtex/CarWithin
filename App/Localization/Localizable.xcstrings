@@ -1131,6 +1131,136 @@
         }
       }
     },
+    "原车按键直控": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct handlebar controls"
+          }
+        }
+      }
+    },
+    "450SR-S 实验档 · 直控与蓝牙音量键互斥，投屏期间不可切换。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experimental 450SR-S profile. Direct input pauses Bluetooth volume mapping. Stop projection to switch."
+          }
+        }
+      }
+    },
+    "检测原车按键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check handlebar input"
+          }
+        }
+      }
+    },
+    "停止检测": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop checking"
+          }
+        }
+      }
+    },
+    "收到按键 · {1}": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input received · {1}"
+          }
+        }
+      }
+    },
+    "按键映射": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Button mapping"
+          }
+        }
+      }
+    },
+    "上 / 下": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up / Down"
+          }
+        }
+      }
+    },
+    "上一项 / 下一项": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous / Next item"
+          }
+        }
+      }
+    },
+    "确认 / 返回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK / Back"
+          }
+        }
+      }
+    },
+    "选择 / 返回": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select / Go back"
+          }
+        }
+      }
+    },
+    "长按上 / 下": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold Up / Down"
+          }
+        }
+      }
+    },
+    "主页 / Siri": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home / Siri"
+          }
+        }
+      }
+    },
+    "长按确认": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold OK"
+          }
+        }
+      }
+    },
     "蓝牙车把按键": {
       "localizations": {
         "en": {

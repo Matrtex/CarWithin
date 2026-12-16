@@ -62,12 +62,14 @@ final class CfmotoOutput {
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
                requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil,
                onReconnected: ((String) -> Void)? = nil, testPattern: Bool = false,
+               onHandlebarControl: PxcConnection.HandlebarHandler? = nil,
                onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)? = nil) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            phone: phone, profile: profile, testPattern: testPattern,
                            onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp,
-                           onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas)
+                           onReconnected: onReconnected, onHandlebarControl: onHandlebarControl,
+                           onNegotiatedCanvas: onNegotiatedCanvas)
         session = next
         next.start()
     }
@@ -97,6 +99,7 @@ final class CfmotoOutput {
         let requestKeyframe: () -> Void
         let onGiveUp: (() -> Void)?
         let onReconnected: ((String) -> Void)?
+        let onHandlebarControl: PxcConnection.HandlebarHandler?
         let onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?
         private let lock = NSLock()
         private var cancelled = false
@@ -139,7 +142,8 @@ final class CfmotoOutput {
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
              profile: CfmotoProfile, testPattern: Bool, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)?,
-             onReconnected: ((String) -> Void)?, onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?) {
+             onReconnected: ((String) -> Void)?, onHandlebarControl: PxcConnection.HandlebarHandler?,
+             onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
@@ -155,6 +159,7 @@ final class CfmotoOutput {
             self.requestKeyframe = requestKeyframe
             self.onGiveUp = onGiveUp
             self.onReconnected = onReconnected
+            self.onHandlebarControl = onHandlebarControl
             self.onNegotiatedCanvas = onNegotiatedCanvas
         }
 
@@ -218,7 +223,8 @@ final class CfmotoOutput {
                                              acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
                                              packageOverride: profile.packageOverride,
                                              legacyCaptureSize: legacyCaptureSize,
-                                             usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile, log: onLog)
+                                             usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile,
+                                             onHandlebarControl: onHandlebarControl, log: onLog)
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()
@@ -269,7 +275,7 @@ final class CfmotoOutput {
                                 report(CWL("正在向仪表发帧 · {1}", ["\(encodeWidth)×\(encodeHeight) · H.264"]))
                             }
                             if respondsToEveryPull { try conn.waitForH264Request() }
-                            let ready = queue.sync { profile.pxcVariant == .ufr150vvl ? !pendingUFRFrames.isEmpty : latest != nil }
+                            let ready = testPattern || queue.sync { profile.pxcVariant == .ufr150vvl ? !pendingUFRFrames.isEmpty : latest != nil }
                             if usesPacedFrameReplies {
                                 if !ready {
                                     try conn.sendEmptyFrame()
@@ -612,6 +618,7 @@ final class CfmotoOutput {
         }
 
         private func nextImage() -> CVPixelBuffer? {
+            if testPattern { return renderTestPattern(at: ProcessInfo.processInfo.systemUptime) }
             guard profile.pxcVariant == .ufr150vvl else { return latest }
             guard !pendingUFRFrames.isEmpty else { return nil }
             return pendingUFRFrames.removeFirst()

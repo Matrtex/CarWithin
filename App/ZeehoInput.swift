@@ -99,21 +99,36 @@ enum ZeehoKeyEventType {
 /// `0x10350` / `0x20` 的载荷解析。已知两种编码：JSON（`{"code":…,"type":…}`）与
 /// 小端二进制（两个 uint16：code、type）。
 enum ZeehoInputParsing {
-    static func parseButton(_ payload: Data) -> (code: Int, type: Int)? {
+    static func parseButton(_ payload: Data, strict: Bool = false) -> (code: Int, type: Int)? {
         var body = payload
         while body.last == 0 { body.removeLast() }
         guard !body.isEmpty else { return nil }
         if let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
             let raw = object["code"] ?? object["btnCode"] ?? object["key"]
+            // 春风实车格式尚待确认，缺失或无效的事件类型不能默认为单击。
+            if strict {
+                guard let code = strictInteger(raw), let type = strictInteger(object["type"]) else { return nil }
+                return (code, type)
+            }
             guard let code = intValue(raw), code >= 0 else { return nil }
             let type = object["type"].flatMap(intValue) ?? ZeehoKeyEventType.click
             return (code, type)
         }
+        if strict && payload.count != 2 && payload.count != 4 { return nil }
         switch payload.count {
         case 2: return (Int(payload.uint16LE(0)), ZeehoKeyEventType.click)
         case 4...: return (Int(payload.uint16LE(0)), Int(payload.uint16LE(2)))
         default: return nil
         }
+    }
+
+    private static func strictInteger(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() {
+            return UInt16(number.stringValue).map(Int.init)
+        }
+        guard let text = value as? String else { return nil }
+        if text.lowercased().hasPrefix("0x") { return UInt16(text.dropFirst(2), radix: 16).map(Int.init) }
+        return UInt16(text).map(Int.init)
     }
 
     /// 触摸载荷：`type(u16) x(u16) y(u16) slot(u16)`，从偏移 0 或 8 开始（部分固件带 8 字节头）。
