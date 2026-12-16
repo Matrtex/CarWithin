@@ -19,8 +19,10 @@ jobs:
           set -euo pipefail
           xcodebuild -version
           python3 Tools/generate_project.py
+          # 仅调高类型推断上限，保留上游九号密钥校验源码。
           xcodebuild -quiet -project TDSCarKit.xcodeproj -scheme TDSCarKit \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            'OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -solver-scope-threshold=8388608 -Xfrontend -solver-memory-threshold=1610612736 -Xfrontend -solver-trail-threshold=268435456' \
             CODE_SIGNING_ALLOWED=NO -derivedDataPath build/source
       - name: 打包无签名 IPA
         run: |

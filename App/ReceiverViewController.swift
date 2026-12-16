@@ -214,7 +214,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let vogeTestPatternButton = UIButton(type: .system)
     private let vogeTestOutput = CfmotoOutput(name: "voge250rr-test-pattern")
     private var vogeTestSessionID: UUID?
-    private var cfmotoKeyMonitor: (output: CfmotoOutput, alert: UIAlertController)?
     private let eryaVideoPortField = UITextField()
     private let eryaControlPortField = UITextField()
     private var motorcycleLoadedAddressKey: String?
@@ -1217,13 +1216,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         handlebarBluetooth.onLog = { [weak self] message in self?.log(message) }
         handlebarBluetooth.onControl = { [weak self] control in
-            guard let self, self.outputMode != .zeehoAE6, !self.usesCfmotoHandlebar else { return }
-            if let monitor = self.cfmotoKeyMonitor {
-                monitor.alert.message = CWL("收到按键 · {1}", [control.title])
-                self.log("春风蓝牙按键检测 → " + control.title)
-                return
-            }
-            guard self.running else { return }
+            guard let self, self.running, self.outputMode != .zeehoAE6 else { return }
             self.log(CWL("蓝牙车把按键") + " → " + control.title)
             if control == .siri { self.handlebarBluetooth.siriRequested() }
             self.receiver.press(control)
@@ -1906,7 +1899,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if let profile = cfmotoProfile {
             config.cfmotoAddress = (cfmotoAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             config.cfmotoProfile = profile
-            config.cfmotoHandlebarInput = modeControl.selectedSegmentIndex == 1 && usesCfmotoHandlebar
+            config.cfmotoHandlebarInput = usesCfmotoHandlebar
         }
         if let profile = eylinkProfile {
             config.eylinkAddress = (eylinkAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2302,7 +2295,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     @objc private func toggleReceiver() {
         if running || waitingForNetwork { stop(); return }
-        stopCfmotoKeyMonitor()
         stopVogeTestPattern()
         let startupAt = ProcessInfo.processInfo.systemUptime
         if modeControl.selectedSegmentIndex == 1 {
@@ -2820,7 +2812,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     @objc private func modeChanged() {
-        stopCfmotoKeyMonitor()
         stopVogeTestPattern()
         ensureInstrumentAutoStartTimer()
         if UIDevice.current.userInterfaceIdiom == .phone { modeControl.selectedSegmentIndex = 1 }
@@ -3097,7 +3088,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         DispatchQueue.main.async { [weak self] in self?.applyAppearance() }
     }
     @objc private func backgrounded() {
-        stopCfmotoKeyMonitor()
         stopVogeTestPattern()
         instrumentAutoStartGeneration = UUID()
         instrumentAutoStartTimer?.invalidate(); instrumentAutoStartTimer = nil
@@ -3580,7 +3570,6 @@ extension ReceiverViewController {
     }
 
     @objc private func headUnitOutputChanged() {
-        stopCfmotoKeyMonitor()
         stopVogeTestPattern()
         saveMotorcycleAddress()
         motorcycleScanGeneration += 1; motorcycleScanner?.stop(); motorcycleScanner = nil
@@ -4217,61 +4206,8 @@ extension ReceiverViewController {
     }
 
     private var usesCfmotoHandlebar: Bool {
-        outputMode == .cfmoto5 && UserDefaults.standard.bool(forKey: handlebarPreference("pxc"))
-    }
-
-    /// 直接连接实车仪表并发送彩条，让没有启动 CarPlay 的设备也能确认按键回传。
-    private func monitorCfmotoKeys() {
-        guard outputMode == .cfmoto5, modeControl.selectedSegmentIndex == 1, !running, !waitingForNetwork,
-              cfmotoKeyMonitor == nil, let presenter = settingsNavigation?.topViewController else { return }
-        let title = CWL("检测原车按键")
-        if !usesCfmotoHandlebar && !AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: {
-            $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP
-        }) {
-            alert(title, CWL("当前没有蓝牙音频输出"))
-            return
-        }
-        let ip = (cfmotoAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let local = ReceiverConfiguration.wifiIPv4Address(),
-              let target = ip.isEmpty ? PxcConnection.gateway(for: local) : ip else {
-            alert(title, CWL("请先加入仪表 Wi-Fi，再发送测试图案。"))
-            return
-        }
-        guard ReceiverConfiguration.validCfmotoAddress(target, local: local) else {
-            alert(title, CWL("仪表 IP 地址无效"))
-            return
-        }
-        let panel = UIAlertController(title: title, message: CWL("等待仪表连接"), preferredStyle: .alert)
-        let output = CfmotoOutput(name: "cfmoto-handlebar")
-        cfmotoKeyMonitor = (output, panel)
-        refreshHandlebarBluetooth()
-        panel.addAction(UIAlertAction(title: CWL("停止检测"), style: .cancel) { [weak self] _ in
-            self?.stopCfmotoKeyMonitor()
-        })
-        presenter.present(panel, animated: true)
-        output.start(localAddress: local, targetAddress: target, phone: instrumentPhoneInfo(), profile: .fiveInch,
-            onState: { [weak panel] in panel?.message = $0 },
-            onLog: { [weak self, weak panel] message in
-                DispatchQueue.main.async {
-                    guard let self, let panel, self.cfmotoKeyMonitor?.alert === panel else { return }
-                    self.log(message)
-                }
-            }, requestKeyframe: {}, testPattern: true,
-            onHandlebarControl: usesCfmotoHandlebar ? { [weak self, weak panel] connection, control in
-                DispatchQueue.main.async { [weak connection] in
-                    guard let self, let panel, self.cfmotoKeyMonitor?.alert === panel, connection?.isStreaming == true else { return }
-                    panel.message = CWL("收到按键 · {1}", [control.title])
-                    self.log("春风原车按键检测 → " + control.title)
-                }
-            } : nil)
-    }
-
-    private func stopCfmotoKeyMonitor() {
-        guard let monitor = cfmotoKeyMonitor else { return }
-        cfmotoKeyMonitor = nil
-        handlebarBluetooth.stop()
-        monitor.output.stop()
-        monitor.alert.dismiss(animated: false)
+        outputMode == .cfmoto5 && modeControl.selectedSegmentIndex == 1 &&
+            UserDefaults.standard.bool(forKey: handlebarPreference("pxc"))
     }
 
     private var hasLegacySingleTapMapping: Bool {
@@ -4309,13 +4245,11 @@ extension ReceiverViewController {
     }
 
     private func refreshHandlebarBluetooth() {
-        guard running || cfmotoKeyMonitor != nil, modeControl.selectedSegmentIndex == 1,
-              outputMode != .zeehoAE6, !usesCfmotoHandlebar else {
+        guard running, modeControl.selectedSegmentIndex == 1, outputMode != .zeehoAE6, !usesCfmotoHandlebar else {
             handlebarBluetooth.stop(); return
         }
         handlebarBluetooth.update(
             volume: UserDefaults.standard.bool(forKey: handlebarPreference("volume")),
-            mediaKeys: outputMode == .cfmoto5 && UserDefaults.standard.bool(forKey: handlebarPreference("mediaKeys")),
             actions: handlebarActions,
             restoreVolume: UserDefaults.standard.object(forKey: handlebarPreference("restoreVolume")) as? Bool ?? true,
             host: view)
@@ -4328,42 +4262,14 @@ extension ReceiverViewController {
             }
             var sections: [SettingsSection] = []
             if outputMode == .cfmoto5 && modeControl.selectedSegmentIndex == 1 {
-                let direct = savedSwitch(handlebarPreference("pxc")) { [weak self] _ in
-                    self?.reloadVisibleSettings()
-                }
+                let direct = savedSwitch(handlebarPreference("pxc")) { [weak self] _ in self?.reloadVisibleSettings() }
                 direct.isEnabled = !running && !waitingForNetwork
-                sections.append(SettingsSection(CWL("春风 5 寸"), footer: CWL("450SR-S 实验档 · 直控与蓝牙按键互斥，投屏期间不可切换。"), [
+                sections.append(SettingsSection(CWL("春风 5 寸"), [
                     .control(CWL("原车按键直控"), icon: ("gamecontroller", .systemBlue), direct)
                 ]))
-                if !direct.isOn {
-                    let media = savedSwitch(handlebarPreference("mediaKeys")) { [weak self] _ in
-                        self?.refreshHandlebarBluetooth()
-                        self?.reloadVisibleSettings()
-                    }
-                    sections.append(SettingsSection(footer: CWL("上一曲 / 下一曲移动焦点，播放或暂停选择，停止返回。仅限 iOS 交给 CarWithin 的媒体指令。"), [
-                        .control(CWL("蓝牙媒体键"), icon: ("playpause", .systemBlue), media)
-                    ]))
-                }
-                if direct.isEnabled && (direct.isOn || UserDefaults.standard.bool(forKey: handlebarPreference("mediaKeys"))
-                                         || UserDefaults.standard.bool(forKey: handlebarPreference("volume"))) {
-                    sections.append(SettingsSection([
-                        .action(CWL("检测原车按键"), icon: ("waveform", .systemBlue)) { [weak self] in self?.monitorCfmotoKeys() }
-                    ]))
-                }
-                if direct.isOn {
-                    sections.append(SettingsSection(CWL("按键映射"), [
-                        .info(CWL("上 / 下"), CWL("上一项 / 下一项")),
-                        .info(CWL("确认 / 返回"), CWL("选择 / 返回")),
-                        .info(CWL("长按上 / 下"), CWL("主页 / Siri")),
-                        .info(CWL("长按确认"), CWL("返回"))
-                    ]))
-                    return sections
-                }
+                if direct.isOn { return sections }
             }
-            let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in
-                self?.refreshHandlebarBluetooth()
-                if self?.outputMode == .cfmoto5 { self?.reloadVisibleSettings() }
-            }
+            let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
             let restore = savedSwitch(handlebarPreference("restoreVolume"), defaultValue: true) { [weak self] _ in
                 self?.refreshHandlebarBluetooth()
             }

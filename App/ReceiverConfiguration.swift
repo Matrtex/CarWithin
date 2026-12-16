@@ -43,15 +43,6 @@ struct ReceiverConfiguration {
     var cfmotoAddress: String?
     var cfmotoProfile: CfmotoProfile?
     var cfmotoHandlebarInput = false
-
-    /// 投屏和独立按键检测使用同一套春风仪表地址校验。
-    static func validCfmotoAddress(_ ip: String, local: String) -> Bool {
-        var target = in_addr()
-        return inet_pton(AF_INET, ip, &target) == 1 && ip != local &&
-            !ip.hasPrefix("127.") && !ip.hasPrefix("0.") && !ip.hasPrefix("169.254.") &&
-            UInt32(bigEndian: target.s_addr) < 0xe0000000 && !ip.hasSuffix(".0") && !ip.hasSuffix(".255")
-    }
-
     var motorcycleProfile: MotorcycleProfile?
     var motorcycleAddress: String?
     var eryaVideoPort: UInt16 = 11111
@@ -203,7 +194,11 @@ struct ReceiverConfiguration {
             }
         }
         if let cfmotoAddress, !cfmotoAddress.isEmpty {
-            guard Self.validCfmotoAddress(cfmotoAddress, local: address) else {
+            var target = in_addr()
+            guard inet_pton(AF_INET, cfmotoAddress, &target) == 1, cfmotoAddress != address,
+                  !cfmotoAddress.hasPrefix("127."), !cfmotoAddress.hasPrefix("0."),
+                  !cfmotoAddress.hasPrefix("169.254."), UInt32(bigEndian: target.s_addr) < 0xe0000000,
+                  !cfmotoAddress.hasSuffix(".0"), !cfmotoAddress.hasSuffix(".255") else {
                 throw ConfigurationError("请输入春风仪表真实的 IPv4 地址（不能用网段地址 .0 或广播地址 .255），留空则自动取网关 .1。")
             }
         }
