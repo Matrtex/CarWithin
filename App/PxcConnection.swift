@@ -544,7 +544,7 @@ final class PxcConnection: @unchecked Sendable {
         case Command.handlebarButton where onHandlebarControl != nil:
             // 对照极核的 EasyConnect 按键协议，先按原标识确认收件，未知按键也不让仪表重发。
             try socket.write(TailingProtocol.control(Command.handlebarButton + 1, identifier: request.identifier))
-            guard let button = ZeehoInputParsing.parseButton(request.payload, strict: true) else {
+            guard let button = ZeehoInputParsing.parseButton(request.payload) else {
                 log("\(dashboard) 原车按键 0x10350 格式未知（\(request.payload.count) 字节）")
                 return
             }
@@ -1136,7 +1136,10 @@ private struct CfmotoHandlebar {
             longPress = nil
             return nil
         case ZeehoKeyEventType.up:
-            if pressed == code { pressed = nil; longPress = nil }
+            if pressed == code {
+                pressed = nil
+                longPress = nil
+            }
             return nil
         case ZeehoKeyEventType.longPress:
             guard longPress != code else { return nil }
@@ -1154,9 +1157,8 @@ private struct CfmotoHandlebar {
             // 同一次按住产生的连发 CLICK 不再触发短按。
             guard longPress != code else { return nil }
             switch code {
-            case ZeehoButtonCode.dpadUp: return .knobPrevious
-            case ZeehoButtonCode.dpadDown: return .knobNext
-            case ZeehoButtonCode.dpadCenter: return .select
+            case ZeehoButtonCode.dpadUp, ZeehoButtonCode.dpadDown, ZeehoButtonCode.dpadCenter:
+                return ZeehoButtonMapping.control(for: code, type: type)
             case ZeehoButtonCode.back: return .back
             default: return nil
             }

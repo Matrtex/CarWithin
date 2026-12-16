@@ -275,7 +275,7 @@ final class CfmotoOutput {
                                 report(CWL("正在向仪表发帧 · {1}", ["\(encodeWidth)×\(encodeHeight) · H.264"]))
                             }
                             if respondsToEveryPull { try conn.waitForH264Request() }
-                            let ready = testPattern || queue.sync { profile.pxcVariant == .ufr150vvl ? !pendingUFRFrames.isEmpty : latest != nil }
+                            let ready = queue.sync { profile.pxcVariant == .ufr150vvl ? !pendingUFRFrames.isEmpty : latest != nil }
                             if usesPacedFrameReplies {
                                 if !ready {
                                     try conn.sendEmptyFrame()
@@ -618,7 +618,6 @@ final class CfmotoOutput {
         }
 
         private func nextImage() -> CVPixelBuffer? {
-            if testPattern { return renderTestPattern(at: ProcessInfo.processInfo.systemUptime) }
             guard profile.pxcVariant == .ufr150vvl else { return latest }
             guard !pendingUFRFrames.isEmpty else { return nil }
             return pendingUFRFrames.removeFirst()
