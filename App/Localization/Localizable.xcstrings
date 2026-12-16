@@ -1141,12 +1141,52 @@
         }
       }
     },
-    "450SR-S 实验档 · 直控与蓝牙音量键互斥，投屏期间不可切换。": {
+    "450SR-S 实验档 · 直控与蓝牙按键互斥，投屏期间不可切换。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Experimental 450SR-S profile. Direct input pauses Bluetooth volume mapping. Stop projection to switch."
+            "value": "Experimental 450SR-S profile. Direct input pauses Bluetooth button mapping. Stop projection to switch."
+          }
+        }
+      }
+    },
+    "蓝牙媒体键": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth media keys"
+          }
+        }
+      }
+    },
+    "上一曲 / 下一曲移动焦点，播放或暂停选择，停止返回。仅限 iOS 交给 CarWithin 的媒体指令。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Previous and Next move focus. Play or Pause selects. Stop goes back. Only commands routed to CarWithin by iOS are available."
+          }
+        }
+      }
+    },
+    "当前没有蓝牙音频输出": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Bluetooth audio output is active"
+          }
+        }
+      }
+    },
+    "仪表 IP 地址无效": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invalid dashboard IP address"
           }
         }
       }
