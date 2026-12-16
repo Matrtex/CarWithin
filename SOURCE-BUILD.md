@@ -25,10 +25,6 @@ xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
 
 持有已授权的测试身份后，将同一套 `certificate.p7b`、`leaf.cer` 和 `private.x963` 放入本地 `App/BundledIdentity/`，再运行上面的工程生成和构建命令。也可通过 `Documents/IdentityImport` 与启动参数 `--import-mfi-identity` 导入钥匙串。请将身份材料保留在本地构建环境。
 
-春风验证版可在「设置 → 诊断与实验 → 导入 MFi 身份文件夹」选择本机的授权文件夹。入口仅在没有可用身份时显示。应用校验叶证书和私钥是否匹配，写入本机 Keychain，并保留所选文件夹中的原文件。此操作不能确认系统已接受配件认证。请勿把身份文件上传到仓库、日志或问题反馈中。
-
-「测试本机传输能力」与本机投屏共用设备标识和 Wi-Fi 传输入口，可在没有 MFi 身份时单独执行。日志中的 `connection(2)` 和必要时的 `connection(1)` 对应创建连接，`endpoint(2,4)` 对应发布 iAP2 端点。两次 `connection` 都为 `nil` 时，系统未返回连接，尚未发送配件证书。仅凭这个结果无法判断签名或系统权限。端点建立成功后，还需在具备有效身份的设备上检查配件认证和视频首帧。
-
 English: source-only builds support UI development and simulated protocol tests. On-device CarPlay requires an authorized MFi accessory identity. See the [Apple MFi Program](https://mfi.apple.com/) or contact the maintainer about test access. The maintainer’s binary reuses the identity resources from the official v1.0.10 IPA. To build with your authorized identity, stage the three matching files above in `App/BundledIdentity/` and regenerate the project. Keep identity resources out of source control.
 
 The combined distribution is AGPL-3.0-only. See `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `LICENSES`, `ThirdParty`, `App/KCP-LICENSE.txt` and `App/ANTBMS-LICENSE.txt`.
