@@ -90,6 +90,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     /// The settings sheet while it is shown.
     private weak var settingsNavigation: UINavigationController?
     private let transportProbeButton = UIButton(type: .system)
+    private weak var identityFolderPicker: UIDocumentPickerViewController?
     private let orientationControl = ChoiceMenu(items: [CWL("横屏"), CWL("竖屏")])
     private let wifiPathMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
     private var networkStartupTask: Task<Void, Never>?
@@ -2236,20 +2237,48 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 identity = try AccessoryIdentityStore.importFromDocuments()
                 log(CWL("MFi 身份验证通过并已保存到本机 Keychain"))
                 saveIdentityImportResult(CWL("success: MFi 身份已验证并保存到 Keychain"))
-            } else if let keychainIdentity = try? AccessoryIdentityStore.load() {
-                identity = keychainIdentity
-                log(CWL("已从 Keychain 载入 MFi 身份，ECDSA 自检通过"))
             } else {
-                identity = try AccessoryIdentityStore.loadFromBundle()
-                log(CWL("已从内置资源载入 MFi 身份，ECDSA 自检通过"))
+                do {
+                    identity = try AccessoryIdentityStore.load()
+                    log(CWL("已从 Keychain 载入 MFi 身份，ECDSA 自检通过"))
+                } catch {
+                    log("MFi · Keychain · \(error.localizedDescription)")
+                    identity = try AccessoryIdentityStore.loadFromBundle()
+                    log(CWL("已从内置资源载入 MFi 身份，ECDSA 自检通过"))
+                }
             }
             startButton.isEnabled = true
             statusLabel.text = CWL("可以开始连接")
         } catch {
             identity = nil
             statusLabel.text = CWL("尚未导入有效的 MFi 身份"); startButton.isEnabled = false
-            log(CWL("请通过 Documents/IdentityImport 导入 certificate.p7b、leaf.cer 和 private.x963。错误：{1}", [String(describing: error.localizedDescription)]))
+            log("MFi · \(error.localizedDescription)")
             if importing { saveIdentityImportResult("failure: \(error.localizedDescription)") }
+        }
+    }
+
+    /// 从文件选择器读取获授权的配件身份，避免侧载用户必须通过 Xcode 传启动参数。
+    private func chooseIdentityFolder() {
+        guard identity == nil, !running, !waitingForNetwork else { return }
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.delegate = self
+        identityFolderPicker = picker
+        (settingsNavigation?.topViewController ?? self).present(picker, animated: true)
+    }
+
+    private func importIdentityFolder(_ folder: URL) {
+        guard identity == nil, !running, !waitingForNetwork else { return }
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            identity = try AccessoryIdentityStore.importIdentity(from: folder)
+            modeChanged()
+            reloadVisibleSettings()
+            let message = CWL("MFi 身份验证通过并已保存到本机 Keychain")
+            log(message)
+            alert(CWL("MFi 身份"), message)
+        } catch {
+            alert(CWL("无法导入"), error.localizedDescription)
         }
     }
     private func saveIdentityImportResult(_ result: String) {
@@ -2314,6 +2343,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     @objc private func toggleReceiver() {
         if running || waitingForNetwork { stop(); return }
+        // 快捷指令也能走到这里。身份缺失时保留独立检测，不启动接收或记录虚假的计时。
+        guard let identity else {
+            statusLabel.text = CWL("需要导入 MFi 身份")
+            log(CWL("尚未导入有效的 MFi 身份"))
+            return
+        }
         stopCfmotoKeyMonitor()
         stopVogeTestPattern()
         let startupAt = ProcessInfo.processInfo.systemUptime
@@ -2379,7 +2414,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         let password = !requiresWiFiCredentials || openNetworkSwitch.isOn ? "" : (passwordField.text ?? "")
         if modeControl.selectedSegmentIndex == 2 {
-            guard let identity, let target = remoteTarget else {
+            guard let target = remoteTarget else {
                 statusLabel.text = CWL("请先选择 iPad 接收端，并确保两台设备位于同一 Wi-Fi。"); return
             }
             let config = ReceiverConfiguration(name: target.name, address: target.address,
@@ -2401,7 +2436,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             return
         }
         if modeControl.selectedSegmentIndex == 1 {
-            guard let identity else { return }
             guard let address = localCarPlayAddress else {
                 let waitingForVehicle = beginVehicleProjection()
                 waitForLocalNetwork(waitingForVehicle: waitingForVehicle)
@@ -2474,7 +2508,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             watchStartupAddress(address)
             return
         }
-        guard let identity else { return }
         let addresses = ReceiverConfiguration.localIPv4Addresses()
         if !addresses.contains(ipField.text ?? "") { ipField.text = browserAddress ?? addresses.first }
         var config = ReceiverConfiguration(name: nameField.text ?? "CarWithin", address: ipField.text ?? "",
@@ -5538,11 +5571,21 @@ extension ReceiverViewController {
     }
 
     private func experimentSections() -> [SettingsSection] {
-        var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch), SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
+        var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch)]
+        if identity == nil {
+            sections.append(SettingsSection(CWL("MFi 身份"), footer: CWL("仅限已授权的 certificate.p7b、leaf.cer 和 private.x963。原文件保留在所选文件夹中。"), [
+                .action(CWL("导入 MFi 身份文件夹"), icon: ("folder.badge.plus", .systemBlue)) { [weak self] in
+                    self?.chooseIdentityFolder()
+                }
+            ]))
+        } else {
+            sections.append(SettingsSection([.info(CWL("MFi 身份"), CWL("准备就绪"))]))
+        }
+        sections.append(SettingsSection(CWL("实验性功能"), footer: CWL("本机传输测试仅检查 iAP2 端点，不需要 MFi 身份。"), [
             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.transportProbeResult }) { [unowned self] in
                 self.testSameDeviceTransport()
             }
-        ])]
+        ]))
         if UIDevice.current.userInterfaceIdiom == .pad {
             sections.append(SettingsSection(CWL("iPad 模式"), footer: CWL("接收其他 iPhone 的 CarPlay，或把这台设备的 CarPlay 投送到另一台 iPad。"), [.view(modeControl)]))
             if modeControl.selectedSegmentIndex == 0 {
@@ -5646,6 +5689,17 @@ extension ReceiverViewController {
 
 extension ReceiverViewController: UIDocumentPickerDelegate {
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        if controller === identityFolderPicker {
+            identityFolderPicker = nil
+            guard let folder = urls.first else { return }
+            let run: () -> Void = { [weak self] in self?.importIdentityFolder(folder) }
+            if controller.presentingViewController != nil {
+                controller.dismiss(animated: true, completion: run)
+            } else {
+                DispatchQueue.main.async(execute: run)
+            }
+            return
+        }
         if controller === vehiclePresetPicker {
             vehiclePresetPicker = nil
             guard let url = urls.first else { return }

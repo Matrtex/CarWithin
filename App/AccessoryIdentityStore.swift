@@ -23,7 +23,7 @@ enum AccessoryIdentityStore {
         guard let chainURL = Bundle.main.url(forResource: "certificate", withExtension: "p7b"),
               let leafURL = Bundle.main.url(forResource: "leaf", withExtension: "cer"),
               let keyURL = Bundle.main.url(forResource: "private", withExtension: "x963") else {
-            throw StoreError.identityMissing
+            throw StoreError.bundledIdentityMissing
         }
         let chain = try readBounded(chainURL)
         let leaf = try readBounded(leafURL)
@@ -34,14 +34,19 @@ enum AccessoryIdentityStore {
 
     static func importFromDocuments() throws -> AccessoryIdentity {
         let directory = try stagingDirectory()
-        let chainURL = directory.appendingPathComponent("certificate.p7b")
-        let leafURL = directory.appendingPathComponent("leaf.cer")
-        let keyURL = directory.appendingPathComponent("private.x963")
-        defer { try? FileManager.default.removeItem(at: keyURL) }
+        defer { try? FileManager.default.removeItem(at: directory.appendingPathComponent("private.x963")) }
+        let identity = try importIdentity(from: directory)
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("certificate.p7b"))
+        try? FileManager.default.removeItem(at: directory.appendingPathComponent("leaf.cer"))
+        try? FileManager.default.removeItem(at: directory)
+        return identity
+    }
 
-        let chain = try readBounded(chainURL)
-        let leaf = try readBounded(leafURL)
-        var keyData = try readBounded(keyURL)
+    /// 用户选取的文件夹只读，只有应用自己的临时导入目录才由应用清理。
+    static func importIdentity(from directory: URL) throws -> AccessoryIdentity {
+        let chain = try readBounded(directory.appendingPathComponent("certificate.p7b"))
+        let leaf = try readBounded(directory.appendingPathComponent("leaf.cer"))
+        var keyData = try readBounded(directory.appendingPathComponent("private.x963"))
         defer { keyData.resetBytes(in: 0..<keyData.count) }
 
         _ = try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKeyX963: keyData)
@@ -49,11 +54,7 @@ enum AccessoryIdentityStore {
             try replacePrivateKey(keyData)
             try replaceData(chain, account: chainAccount)
             try replaceData(leaf, account: leafAccount)
-            let identity = try load()
-            try? FileManager.default.removeItem(at: chainURL)
-            try? FileManager.default.removeItem(at: leafURL)
-            try? FileManager.default.removeItem(at: directory)
-            return identity
+            return try load()
         } catch {
             deleteStoredIdentity()
             throw error
@@ -162,6 +163,7 @@ enum AccessoryIdentityStore {
     private enum StoreError: LocalizedError {
         case documentsUnavailable
         case identityMissing
+        case bundledIdentityMissing
         case invalidStagingFile(String)
         case invalidPrivateKey
         case invalidStoredIdentity
@@ -171,6 +173,7 @@ enum AccessoryIdentityStore {
             switch self {
             case .documentsUnavailable: return CWL("App 的 Documents 目录不可用")
             case .identityMissing: return CWL("Keychain 中未存储 MFi 身份")
+            case .bundledIdentityMissing: return CWL("安装包未内置 MFi 身份")
             case .invalidStagingFile(let name): return CWL("身份导入文件缺失或无效：{1}", [String(describing: name)])
             case .invalidPrivateKey: return CWL("导入的 P-256 私钥无效")
             case .invalidStoredIdentity: return CWL("已存储的 MFi 身份无效")

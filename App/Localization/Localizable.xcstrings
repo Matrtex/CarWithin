@@ -12,6 +12,50 @@
         }
       }
     },
+    "安装包未内置 MFi 身份": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This build has no bundled MFi identity"
+          }
+        }
+      }
+    },
+    "导入 MFi 身份文件夹": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import MFi identity folder"
+          }
+        }
+      }
+    },
+    "仅限已授权的 certificate.p7b、leaf.cer 和 private.x963。原文件保留在所选文件夹中。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only use authorized certificate.p7b, leaf.cer and private.x963 files. The originals remain in the selected folder."
+          }
+        }
+      }
+    },
+    "本机传输测试仅检查 iAP2 端点，不需要 MFi 身份。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local transport check only tests the iAP2 endpoint. No MFi identity is required."
+          }
+        }
+      }
+    },
     "副屏纯地图": {
       "extractionState": "manual",
       "localizations": {
