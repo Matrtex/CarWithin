@@ -67,17 +67,20 @@ final class HandlebarBluetoothControl {
     private var lastAudioState: String?
     private var actions: Actions = .navigation
     private var pendingVolumeTap: (id: UUID, up: Bool, work: DispatchWorkItem)?
+    private var mediaTargets: [(MPRemoteCommand, Any)] = []
+    private var mediaGeneration = UUID()
 
-    func update(volume: Bool, actions: Actions, restoreVolume: Bool, host: UIView) {
+    func update(volume: Bool, mediaKeys: Bool = false, actions: Actions, restoreVolume: Bool, host: UIView) {
         if self.actions != actions {
             pendingVolumeTap?.work.cancel()
             pendingVolumeTap = nil
             self.actions = actions
         }
-        guard volume else { stop(); return }
+        guard volume || mediaKeys else { stop(); return }
         let outputs = audio.currentRoute.outputs
         let route = outputs.first { $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP }
         if route == nil, siriProbe != nil {
+            removeMediaKeys()
             clearVolumeRestore()
             logSiriAudioState()
             return
@@ -94,6 +97,8 @@ final class HandlebarBluetoothControl {
             routeID = route?.uid
         }
         guard routeID != nil else { return }
+        if mediaKeys { installMediaKeys() } else { removeMediaKeys() }
+        guard volume else { stopVolumeObservation(); return }
 
         if volumeObservation == nil {
             let observationID = UUID()
@@ -199,8 +204,44 @@ final class HandlebarBluetoothControl {
     }
 
     func stop() {
-        endSiriProbe()
         routeID = nil
+        removeMediaKeys()
+        stopVolumeObservation()
+    }
+
+    /// 只处理 iOS 已交给本应用的媒体指令，不改动音频会话和其他播放器的播放状态。
+    private func installMediaKeys() {
+        guard mediaTargets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        let bindings: [(MPRemoteCommand, CarPlayControl)] = [
+            (center.previousTrackCommand, .knobPrevious), (center.nextTrackCommand, .knobNext),
+            (center.togglePlayPauseCommand, .select), (center.playCommand, .select),
+            (center.pauseCommand, .select), (center.stopCommand, .back)
+        ]
+        let generation = mediaGeneration
+        for (command, action) in bindings {
+            let target = command.addTarget { [weak self] _ in
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.mediaGeneration == generation, self.hasCurrentRoute else { return }
+                    self.onLog?("春风蓝牙媒体键 → " + action.title)
+                    self.onControl?(action)
+                }
+                return .success
+            }
+            mediaTargets.append((command, target))
+        }
+        onLog?("春风蓝牙媒体键已启用，等待 iOS 分发指令")
+    }
+
+    private func removeMediaKeys() {
+        guard !mediaTargets.isEmpty else { return }
+        mediaGeneration = UUID()
+        for (command, target) in mediaTargets { command.removeTarget(target) }
+        mediaTargets.removeAll()
+    }
+
+    private func stopVolumeObservation() {
+        endSiriProbe()
         observationID = UUID()
         clearVolumeRestore()
         volumeObservation?.invalidate()
