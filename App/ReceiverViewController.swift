@@ -226,6 +226,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
 
     private let cfmotoCard = UIStackView()
     private let cfmotoCardStatus = UILabel()
+    private let cfmotoKeysButton = UIButton(type: .system)
     private let cfmotoStatus = StatusLabel()
     private let cfmotoAddressField = UITextField()
     private let instrumentAutoStartSwitch = UISwitch()
@@ -996,6 +997,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         cfmotoSettings.configuration?.title = CWL("连接设置")
         cfmotoSettings.addAction(UIAction { [weak self] _ in self?.revealSettings(output: true) }, for: .touchUpInside)
         cfmotoCard.addArrangedSubview(cfmotoSettings)
+        cfmotoKeysButton.configuration = .tinted()
+        cfmotoKeysButton.configuration?.title = CWL("车把按键（实验）")
+        cfmotoKeysButton.configuration?.image = UIImage(systemName: "gamecontroller")
+        cfmotoKeysButton.configuration?.imagePadding = 6
+        cfmotoKeysButton.addAction(UIAction { [weak self] _ in self?.revealSettings(handlebar: true) }, for: .touchUpInside)
+        cfmotoCard.addArrangedSubview(cfmotoKeysButton)
         stack.addArrangedSubview(cfmotoCard)
         motorcycleCardInstructions = configureConnectionCard(motorcycleCard, title: CWL("摩托车仪表连接"), symbol: "scooter", color: .systemTeal,
             instructions: CWL("加入仪表 Wi-Fi 后启动 CarPlay。车型说明和连接参数可在输出设置中查看。"), status: motorcycleCardStatus)
@@ -1793,7 +1800,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         motorcycleCard.isHidden = !showsLocalOutput || outputMode.motorcycleProfile == nil
         vogeTestPatternButton.isHidden = outputMode != .voge250RR || modeControl.selectedSegmentIndex != 1
         cfmotoCard.isHidden = !showsLocalOutput || !outputMode.cfmoto
-        if !running {
+        cfmotoKeysButton.isHidden = outputMode != .cfmoto5 || modeControl.selectedSegmentIndex != 1
+        if !cfmotoKeysButton.isHidden, identity == nil {
+            updateCfmotoStatus(CWL("车把按键检测可用 · CarPlay 缺少 MFi 身份"))
+        } else if !running {
             updateCfmotoStatus("等待启动 CarPlay · 仪表 IP：\(cfmotoAddressField.text?.isEmpty == false ? cfmotoAddressField.text! : "自动取网关")")
         }
         eylinkCard.isHidden = !showsLocalOutput || !outputMode.eylink
@@ -3604,7 +3614,7 @@ extension ReceiverViewController {
     }
 
     /// Shows settings and, when needed, takes the user to the relevant connection settings.
-    func revealSettings(wifi: Bool = false, output: Bool = false, vehicle: Bool = false) {
+    func revealSettings(wifi: Bool = false, output: Bool = false, vehicle: Bool = false, handlebar: Bool = false) {
         view.endEditing(true)
         if let navigation = settingsNavigation {
             if wifi, activeWiFiForm == nil {
@@ -3623,6 +3633,7 @@ extension ReceiverViewController {
         navigation.presentationController?.delegate = self
         if wifi { navigation.pushViewController(wifiPage(), animated: false) }
         if output { navigation.pushViewController(headUnitPage(), animated: false) }
+        if handlebar { navigation.pushViewController(handlebarPage(), animated: false) }
         if vehicle, supportsNinebotVehicle { navigation.pushViewController(ninebotVehiclePage(), animated: false) }
         settingsNavigation = navigation
         present(navigation, animated: true)

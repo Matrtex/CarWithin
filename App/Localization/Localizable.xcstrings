@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "车把按键检测可用 · CarPlay 缺少 MFi 身份": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handlebar check available · CarPlay needs an MFi identity"
+          }
+        }
+      }
+    },
     "副屏纯地图": {
       "extractionState": "manual",
       "localizations": {
