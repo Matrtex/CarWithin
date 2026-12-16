@@ -1,5 +1,14 @@
 import Foundation
 
+extension DirectAccessoryTransport {
+    /// 诊断和正式投屏使用相同的 Wi-Fi 传输入口。只记录系统版本与构建号。
+    func openWiFi(deviceID: String, log: ((String) -> Void)?) throws {
+        onLog = log
+        log?("CoreAccessories · \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        try start(withIdentifier: deviceID, transportType: 2)
+    }
+}
+
 /// Main-queue session for the direct accessory transport.
 final class SameDeviceProbe {
     private let transport = DirectAccessoryTransport()
@@ -31,8 +40,7 @@ final class SameDeviceProbe {
         let run = generation
         transport.onData = { [weak self] data in self?.receive(data) }
         do {
-            // Use transport type 2 for a Wi-Fi accessory connection.
-            try transport.start(withIdentifier: configuration.deviceID, transportType: 2)
+            try transport.openWiFi(deviceID: configuration.deviceID, log: onLog)
             stage(CWL("已创建本机配件端点（传输类型 2），正在建立 iAP2"))
             try transport.send(IAP2Packet.presence)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in

@@ -23,6 +23,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let bluetooth = BLEBootstrap()
     private let sameDevice = SameDeviceProbe()
     private let transportProbe = DirectAccessoryTransport()
+    private var transportProbeResult: String?
     private let controlBrowser = CarPlayControlBrowser()
     private let receiverBrowser = TDSCarKitReceiverBrowser()
     private let receiverPicker = UIButton(type: .system)
@@ -2197,26 +2198,27 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         return true
     }
     @objc private func testSameDeviceTransport() {
-        guard !running else {
-            statusLabel.text = CWL("请先停止 CarPlay，再测试本机传输。")
+        guard !running, !waitingForNetwork else {
+            transportProbeResult = CWL("请先停止 CarPlay，再测试本机传输。")
             saveTransportProbeResult(CWL("blocked: CarPlay 正在运行"))
             return
         }
         transportProbeButton.isEnabled = false
-        transportProbe.stop()
+        defer {
+            transportProbe.stop()
+            transportProbeButton.isEnabled = true
+        }
         do {
-            let identifier = "CarWithin-Transport-Probe-\(UUID().uuidString)"
-            try transportProbe.start(withIdentifier: identifier, transportType: 2)
-            statusLabel.text = CWL("本机传输能力可用")
+            // 使用正式会话的本机标识，避免临时探测字符串与投屏参数不一致。
+            try transportProbe.openWiFi(deviceID: ReceiverConfiguration.persistentDeviceID()) { [weak self] in self?.log($0) }
+            transportProbeResult = CWL("本机传输能力可用")
             log(CWL("CoreAccessories 已创建并发布 protocol-4 iAP2 endpoint"))
             saveTransportProbeResult(CWL("success: CoreAccessories 已发布 protocol-4 iAP2 endpoint"))
         } catch {
-            statusLabel.text = CWL("本机传输能力不可用")
+            transportProbeResult = CWL("本机传输能力不可用")
             log(CWL("CoreAccessories 传输测试失败：{1}", [String(describing: error.localizedDescription)]))
             saveTransportProbeResult("failure: \(error.localizedDescription)")
         }
-        transportProbe.stop()
-        transportProbeButton.isEnabled = true
     }
     private func saveTransportProbeResult(_ result: String) {
         guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
@@ -5537,7 +5539,7 @@ extension ReceiverViewController {
 
     private func experimentSections() -> [SettingsSection] {
         var sections = [instrumentAutoStartSection(control: instrumentAutoStartSwitch), SettingsSection(CWL("实验性功能"), footer: CWL("检查这台 iPhone 是否允许 App 发布本机 iAP2 配件端点（本机 CarPlay 的前提）。CarPlay 运行中不能测试。"), [
-            .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
+            .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.transportProbeResult }) { [unowned self] in
                 self.testSameDeviceTransport()
             }
         ])]
