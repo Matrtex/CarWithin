@@ -1,0 +1,59 @@
+name: 春风 450SR-S 按键验证
+on:
+  push:
+    branches: [verify/cfmoto-450srs]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: iOS Release
+    if: github.repository == 'Matrtex/CarWithin'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 生成工程并编译真机版本
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          python3 Tools/generate_project.py
+          xcodebuild -quiet -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO -derivedDataPath build/source
+      - name: 打包无签名 IPA
+        run: |
+          set -euo pipefail
+          app=build/source/Build/Products/Release-iphoneos/TDSCarKit.app
+          test -x "$app/TDSCarKit"
+          test -z "$(find "$app" \( -name '*.x963' -o -name '*.p7b' -o -name '*.mobileprovision' -o -name '*.p12' \) -print -quit)"
+          mkdir Payload
+          ditto "$app" Payload/TDSCarKit.app
+          ditto -c -k --keepParent Payload CarWithin-450SRS-unsigned.ipa
+          shasum -a 256 CarWithin-450SRS-unsigned.ipa
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: CarWithin-450SRS-unsigned
+          path: CarWithin-450SRS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+  checks:
+    name: Swift 与仪表回归
+    if: github.repository == 'Matrtex/CarWithin'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: 检查旧版仪表兼容性
+        run: python3 Tools/verify_legacy62.py
+      - name: 检查 PXC 协议与媒体协商
+        run: bash Tools/test_tailing.sh
+      - name: 检查极核按键关联协议
+        if: always()
+        run: bash Tools/test_zeeho_control.sh
+      - name: 运行 Swift 核心测试
+        if: always()
+        run: bash Tools/test.sh
