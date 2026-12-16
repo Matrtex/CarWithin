@@ -1899,6 +1899,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if let profile = cfmotoProfile {
             config.cfmotoAddress = (cfmotoAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             config.cfmotoProfile = profile
+            config.cfmotoHandlebarInput = usesCfmotoHandlebar
         }
         if let profile = eylinkProfile {
             config.eylinkAddress = (eylinkAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4204,6 +4205,11 @@ extension ReceiverViewController {
         "handlebarBluetooth.\(outputMode.rawValue).\(field)"
     }
 
+    private var usesCfmotoHandlebar: Bool {
+        outputMode == .cfmoto5 && modeControl.selectedSegmentIndex == 1 &&
+            UserDefaults.standard.bool(forKey: handlebarPreference("pxc"))
+    }
+
     private var hasLegacySingleTapMapping: Bool {
         let defaults = UserDefaults.standard
         if let raw = defaults.object(forKey: handlebarPreference("mapping")) as? Int {
@@ -4239,7 +4245,7 @@ extension ReceiverViewController {
     }
 
     private func refreshHandlebarBluetooth() {
-        guard running, modeControl.selectedSegmentIndex == 1, outputMode != .zeehoAE6 else {
+        guard running, modeControl.selectedSegmentIndex == 1, outputMode != .zeehoAE6, !usesCfmotoHandlebar else {
             handlebarBluetooth.stop(); return
         }
         handlebarBluetooth.update(
@@ -4253,6 +4259,15 @@ extension ReceiverViewController {
         page(CWL("车把按键（实验）")) { [unowned self] in
             if outputMode == .zeehoAE6 {
                 return [SettingsSection(footer: CWL("当前档位使用极核仪表按键。上下键移动焦点，确认键选择，长按确认唤出 Siri。"), [])]
+            }
+            var sections: [SettingsSection] = []
+            if outputMode == .cfmoto5 && modeControl.selectedSegmentIndex == 1 {
+                let direct = savedSwitch(handlebarPreference("pxc")) { [weak self] _ in self?.reloadVisibleSettings() }
+                direct.isEnabled = !running && !waitingForNetwork
+                sections.append(SettingsSection(CWL("春风 5 寸"), [
+                    .control(CWL("原车按键直控"), icon: ("gamecontroller", .systemBlue), direct)
+                ]))
+                if direct.isOn { return sections }
             }
             let volume = savedSwitch(handlebarPreference("volume")) { [weak self] _ in self?.refreshHandlebarBluetooth() }
             let restore = savedSwitch(handlebarPreference("restoreVolume"), defaultValue: true) { [weak self] _ in
@@ -4281,11 +4296,11 @@ extension ReceiverViewController {
             let slider = MPVolumeView()
             slider.showsRouteButton = false
             slider.heightAnchor.constraint(greaterThanOrEqualToConstant: 36).isActive = true
-            var sections = [SettingsSection(headUnitOutput.selectedTitle, footer: CWL("设置按档位保存。经典模式单击上下移动，双击确认或返回。Siri＋主页模式下，单击音量＋唤出 Siri，单击音量－回主页。"), [
+            sections.append(SettingsSection(headUnitOutput.selectedTitle, footer: CWL("设置按档位保存。经典模式单击上下移动，双击确认或返回。Siri＋主页模式下，单击音量＋唤出 Siri，单击音量－回主页。"), [
                 .control(CWL("音量键控制"), icon: ("speaker.wave.2", .systemBlue), volume),
                 .control(CWL("按键映射"), icon: ("checkmark.circle", .systemBlue), mapping),
                 .control(CWL("音量自动拨回"), icon: ("arrow.uturn.backward.circle", .systemBlue), restore)
-            ])]
+            ]))
             if handlebarMapping == .custom {
                 let available: [CarPlayControl?] = [nil] + CarPlayControl.allCases.map(Optional.some)
                 let actions = customHandlebarActions()

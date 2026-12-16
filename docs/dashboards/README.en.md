@@ -51,6 +51,7 @@ This guide summarizes connection steps, default IPs, and verification scope for 
 
 - **CFMOTO 5-inch and 6.2-inch**:
   - Join the dashboard Wi-Fi, close official CFMOTO casting, enable projection on the dashboard, and start CarPlay. Uses an independent PXC session (`10920/10921/10922` + probe `10930`); blank IP tries `.1` on the local subnet.
+  - **2024 450SR-S, 5-inch (pending vehicle verification)** With local CarPlay stopped, enable Settings → CarPlay → Handlebar controls (experimental) → Direct handlebar controls. If the dashboard sends PXC `0x10350` events, Up/Down move focus, OK selects, and Back or holding OK goes back. Hold Up for Home or Down for Siri. Turn off direct input to restore Bluetooth button settings.
 - **CFMOTO 800MT-X (Experimental, portrait)**:
   - Force-quit the official CFMOTO app, open the MotoPlay QR screen on the dashboard, optionally scan the QR code in CarWithin to import Wi-Fi credentials, join the Wi-Fi (`192.168.49.1`), and start CarPlay (672×1104 portrait source canvas scaled to the negotiated dashboard size). See [800MT-X adaptation notes](../cfmoto-800mtx-adaptation.md).
 

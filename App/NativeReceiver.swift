@@ -256,6 +256,23 @@ final class NativeReceiver {
                    ?? PxcConnection.gateway(for: configuration.address) {
                 let run = self.generation
                 let output = profile == .sixInch ? self.cfmoto62 : self.cfmoto5
+                let onHandlebar: PxcConnection.HandlebarHandler?
+                if profile == .fiveInch && configuration.cfmotoHandlebarInput {
+                    self.log("春风 5 寸原车按键已启用，等待仪表回传 0x10350")
+                    onHandlebar = { [weak self] connection, control in
+                        self?.queue.async { [weak self, weak connection] in
+                            guard let self, self.generation == run, connection?.isStreaming == true else { return }
+                            guard self.activeMedia?.hasEventChannel == true else {
+                                self.log("春风原车按键未发送：CarPlay 事件通道尚未连接")
+                                return
+                            }
+                            self.log("春风原车按键 → " + control.title)
+                            self.pressOnQueue(control)
+                        }
+                    }
+                } else {
+                    onHandlebar = nil
+                }
                 let phone = configuration.tailingPhoneInfo ?? TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                     versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                     model: "iPhone", systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
@@ -265,7 +282,8 @@ final class NativeReceiver {
                              onLog: { [weak self] in self?.log($0) },
                              requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "春风解码恢复") },
                              onGiveUp: { [weak self] in self?.expireInstrumentRecovery(.cfmoto, run: run) },
-                             onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: run) })
+                             onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: run) },
+                             onHandlebarControl: onHandlebar)
             }
             if let profile = configuration.motorcycleProfile {
                 let address = configuration.motorcycleAddress ?? ""

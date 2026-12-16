@@ -8,6 +8,8 @@ import Foundation
 /// 3. 仪表反过来连回手机的三个端口，在 10922 上驱动控制握手（通道选择、身份、SN 校验）；
 /// 4. 10921 上仪表下发采集配置与开流请求，10920 上仪表用 114 逐帧"拉"裸 H.264。
 final class PxcConnection: @unchecked Sendable {
+    typealias HandlebarHandler = (PxcConnection, CarPlayControl) -> Void
+
     enum Variant: Equatable {
         case standard, standardHeartbeat, storr500, ns150la, ns125la, ns150gx25, yilianTravel, qj600RS, ufr150vvl, easyConnLegacy, zontes150D, cfmoto800MTX, voge250RR, nwt150Pro2025
 
@@ -38,6 +40,7 @@ final class PxcConnection: @unchecked Sendable {
         static let nightMode: UInt32 = 0x10200
         static let phoneCapabilities: UInt32 = 0x10040
         static let querySpeed: UInt32 = 0x10690
+        static let handlebarButton: UInt32 = 0x10350
         static let channelAuth: UInt32 = 0x103b0
         static let checkSN: UInt32 = 0x103e0
         static let serialResult: UInt32 = 0x201c0
@@ -81,6 +84,8 @@ final class PxcConnection: @unchecked Sendable {
     private let identityProvider: () throws -> TailingIdentity
     private let log: (String) -> Void
     private let heartbeatInterval: TimeInterval
+    private let onHandlebarControl: HandlebarHandler?
+    private var handlebar = CfmotoHandlebar()
 
     private let condition = NSCondition()
     private var resources: [TailingSocket] = []
@@ -127,6 +132,7 @@ final class PxcConnection: @unchecked Sendable {
          legacyCaptureSize: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          usesAdvancedEasyConnProfile: Bool = false,
+         onHandlebarControl: HandlebarHandler? = nil,
          log: @escaping (String) -> Void) {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
@@ -139,6 +145,7 @@ final class PxcConnection: @unchecked Sendable {
         self.phone = phone
         self.dashboard = dashboard
         self.identityProvider = identityProvider
+        self.onHandlebarControl = onHandlebarControl
         self.log = log
         #if canImport(OpenCfMotoCore)
         if variant == .easyConnLegacy {
@@ -534,6 +541,19 @@ final class PxcConnection: @unchecked Sendable {
             if pending { try sendSwitchFront(socket) }
         case Command.clientInfo:
             try clientInfo(socket, request)
+        case Command.handlebarButton where onHandlebarControl != nil:
+            // 对照极核的 EasyConnect 按键协议，先按原标识确认收件，未知按键也不让仪表重发。
+            try socket.write(TailingProtocol.control(Command.handlebarButton + 1, identifier: request.identifier))
+            guard let button = ZeehoInputParsing.parseButton(request.payload) else {
+                log("\(dashboard) 原车按键 0x10350 格式未知（\(request.payload.count) 字节）")
+                return
+            }
+            let code = String(format: "0x%04X", button.code)
+            log("\(dashboard) 原车按键 0x10350 code=\(code) type=\(button.type)（\(ZeehoKeyEventType.name(button.type))）")
+            let action = condition.withLock {
+                handlebar.control(code: button.code, type: button.type)
+            }
+            if let action { onHandlebarControl?(self, action) }
         case Command.querySpeed:
             log("\(dashboard) 仪表查询链路速度：\(String(data: request.payload, encoding: .utf8) ?? "")")
             try reply(socket, request, payload: Data())
@@ -972,6 +992,9 @@ final class PxcConnection: @unchecked Sendable {
         }
     }
 
+    /// 接收队列执行动作前再次核对本次连接，避免重连前已排队的按键进入新画面。
+    var isStreaming: Bool { condition.withLock { !closed && failure == nil && framesSent > 0 } }
+
     private var isClosed: Bool { condition.lock(); defer { condition.unlock() }; return closed }
 
     /// Access with condition held.
@@ -1098,5 +1121,48 @@ final class PxcConnection: @unchecked Sendable {
         releasingSockets = false
         condition.broadcast()
         condition.unlock()
+    }
+}
+
+/// 仅春风 5 寸实验档使用。每次 PXC 重连都重新建立按键状态，互不继承。
+private struct CfmotoHandlebar {
+    private var pressed: Int?
+    private var longPress: Int?
+
+    mutating func control(code: Int, type: Int) -> CarPlayControl? {
+        switch type {
+        case ZeehoKeyEventType.down:
+            pressed = code
+            longPress = nil
+            return nil
+        case ZeehoKeyEventType.up:
+            if pressed == code {
+                pressed = nil
+                longPress = nil
+            }
+            return nil
+        case ZeehoKeyEventType.longPress:
+            guard longPress != code else { return nil }
+            let action: CarPlayControl
+            switch code {
+            case ZeehoButtonCode.dpadUp: action = .home
+            case ZeehoButtonCode.dpadDown: action = .siri
+            case ZeehoButtonCode.dpadCenter: action = .back
+            default: return nil
+            }
+            // 只上报动作、不发按下和松开的固件不能永久锁住该键。
+            if pressed == code { longPress = code }
+            return action
+        case ZeehoKeyEventType.click:
+            // 同一次按住产生的连发 CLICK 不再触发短按。
+            guard longPress != code else { return nil }
+            switch code {
+            case ZeehoButtonCode.dpadUp, ZeehoButtonCode.dpadDown, ZeehoButtonCode.dpadCenter:
+                return ZeehoButtonMapping.control(for: code, type: type)
+            case ZeehoButtonCode.back: return .back
+            default: return nil
+            }
+        default: return nil
+        }
     }
 }

@@ -1131,6 +1131,16 @@
         }
       }
     },
+    "原车按键直控": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct handlebar controls"
+          }
+        }
+      }
+    },
     "蓝牙车把按键": {
       "localizations": {
         "en": {
