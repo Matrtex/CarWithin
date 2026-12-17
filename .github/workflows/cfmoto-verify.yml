@@ -8,7 +8,7 @@ jobs:
   build:
     name: iOS Release
     if: github.repository == 'Matrtex/CarWithin'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -16,11 +16,11 @@ jobs:
           persist-credentials: false
       - name: 生成工程并编译真机版本
         env:
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+          DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
         run: |
           set -euo pipefail
           xcodebuild -version
-          test "$(xcrun --sdk iphoneos --show-sdk-build-version)" = "23C57"
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = "27.3"
           python3 Tools/generate_project.py
           # 仅调高类型推断上限，保留上游九号密钥校验源码。
           xcodebuild -quiet -project TDSCarKit.xcodeproj -scheme TDSCarKit \
